@@ -1,13 +1,18 @@
 // MAGI
 // site.standard.document の生 record → Doc。オプトイン判定と予約タグの除去もここ。
-import { LIMITS, OPT_IN_TAG, RESERVED_TAGS } from '../../config/site';
+import { LIMITS, OPT_IN_TAG, isReservedTag } from '../../config/site';
 import { parseAtUri } from '../atproto/uri';
 import type { Doc, StandardDocumentRecord } from '../types';
-import { normalizeDeclaration } from './authorship';
+import { BADGE, normalizeDeclaration } from './authorship';
 
 /** キャッシュや他経路から来た Doc が、現在のオプトインタグで拾われたものか */
 export function isCurrentOptIn(doc: { optIn?: string }): boolean {
   return doc.optIn === OPT_IN_TAG;
+}
+
+/** キャッシュの Doc が今の形式か（オプトインタグと申告の種類）。古ければ捨てて取り直す */
+export function isCurrentCachedDoc(doc: Partial<Pick<Doc, 'optIn' | 'declaration'>>): boolean {
+  return isCurrentOptIn(doc) && !!doc.declaration && Object.hasOwn(BADGE, doc.declaration.kind);
 }
 
 export function isOptedIn(rec: Pick<StandardDocumentRecord, 'tags'> | undefined | null): boolean {
@@ -38,7 +43,7 @@ export function normalizeTags(tags: unknown): string[] {
   for (const t of tags) {
     if (typeof t !== 'string') continue;
     const v = t.trim().toLowerCase().replace(/^#/, '');
-    if (v && !RESERVED_TAGS.has(v)) out.add(v);
+    if (v && !isReservedTag(v)) out.add(v);
   }
   return [...out];
 }

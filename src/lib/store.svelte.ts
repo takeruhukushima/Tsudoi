@@ -11,7 +11,7 @@ import { resolveHandle } from './atproto/identity';
 import { pool } from './atproto/http';
 import { COLLECTIONS, atUri, parseAtUri } from './atproto/uri';
 import { canonicalUrl, verifyDocument, verifyPublication } from './domain/canonical';
-import { isCurrentOptIn, isOptedIn, isValidDocumentRecord, toDoc } from './domain/normalize';
+import { isCurrentCachedDoc, isOptedIn, isValidDocumentRecord, toDoc } from './domain/normalize';
 import { scoreAll, type Scored } from './domain/ranking';
 import { BrowserSource, type DataSource } from './source';
 import type { AccountAge, Doc, Engagement, Lens, Profile, Publication, Verification } from './types';
@@ -95,11 +95,11 @@ export class TsudoiStore {
       getAll<AccountAge>('ages'),
       getAll<unknown>('meta'),
     ]);
-    // 現在のオプトインタグで拾われていない記事（古いキャッシュ・開発時の別タグ）は捨てて、その著者を取り直す
+    // 今の形式でない記事（別のオプトインタグで拾った・旧形式の申告）は捨てて、その著者を取り直す
     const purged: string[] = [];
     const recheck = new Set<string>();
     for (const [k, v] of docs) {
-      if (isCurrentOptIn(v)) this.docs.set(k, v);
+      if (isCurrentCachedDoc(v)) this.docs.set(k, v);
       else {
         purged.push(k);
         recheck.add(v.did);

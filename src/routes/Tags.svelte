@@ -12,7 +12,7 @@
   const max = $derived(Math.max(1, ...counts.map((c) => c[1])));
 </script>
 
-<PageHeader eyebrow="Tags" title="タグ">取得済みの記事のタグです。<code>Tsudoi</code> と申告タグ（authorship-*）は予約タグなので出していません。</PageHeader>
+<PageHeader eyebrow="Tags" title="タグ">取得済みの記事のタグです。<code>Tsudoi</code> と申告タグ（human／human with ai／ai）は予約タグなので出していません。</PageHeader>
 {#if counts.length === 0}
   <p class="empty">{store.status.phase ? `${store.status.phase}…` : 'タグはまだありません。'}</p>
 {:else}

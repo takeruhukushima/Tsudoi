@@ -2,29 +2,39 @@
 import { describe, expect, it } from 'vitest';
 import { inRoom, normalizeDeclaration } from './authorship';
 import { canonicalUrl, findDocumentLink, wellKnownUrl } from './canonical';
-import { isOptedIn, normalizeTags, toDoc, extractRepoLinks, detectCode } from './normalize';
+import { isCurrentCachedDoc, isOptedIn, normalizeTags, toDoc, extractRepoLinks, detectCode } from './normalize';
 import { hnTrend, isSyndicationLike, points, recommenderWeight, scoreAll } from './ranking';
 import type { Doc, Engagement } from '../types';
 
 describe('declaration', () => {
+  it('reads human / human with ai / ai from tags, ignoring case, #, spaces, hyphens, underscores', () => {
+    expect(normalizeDeclaration([], ['rust', 'Human']).kind).toBe('human');
+    expect(normalizeDeclaration([], ['human with ai']).kind).toBe('human-with-ai');
+    expect(normalizeDeclaration([], ['Human_with_AI']).kind).toBe('human-with-ai');
+    expect(normalizeDeclaration([], ['#human-with-ai']).kind).toBe('human-with-ai');
+    expect(normalizeDeclaration([], ['AI']).kind).toBe('ai');
+    expect(normalizeDeclaration([], ['ai']).kind).toBe('ai');
+  });
+  it('old authorship-* values and look-alikes are not declarations', () => {
+    expect(normalizeDeclaration([], ['authorship-human']).kind).toBe('undeclared');
+    expect(normalizeDeclaration([], ['humans', 'ai-tools', 'llm']).kind).toBe('undeclared');
+  });
   it('labels win over tags, but the disagreement is recorded', () => {
-    const d = normalizeDeclaration(['authorship-human'], ['authorship-ai-generated']);
-    expect(d).toMatchObject({ kind: 'human', source: 'labels', tagsDisagree: true });
+    expect(normalizeDeclaration(['human'], ['ai'])).toMatchObject({ kind: 'human', source: 'labels', tagsDisagree: true });
+    expect(normalizeDeclaration(['human-with-ai'], [])).toMatchObject({ kind: 'human-with-ai', source: 'labels' });
   });
-  it('multiple declarations in labels are a conflict, not a pick', () => {
-    expect(normalizeDeclaration(['authorship-human', 'authorship-weai']).kind).toBe('conflict');
+  it('multiple declarations are a conflict, not a pick', () => {
+    expect(normalizeDeclaration([], ['human', 'AI']).kind).toBe('conflict');
+    expect(normalizeDeclaration(['human', 'ai'], []).kind).toBe('conflict');
   });
-  it('multiple declarations in tags are a conflict', () => {
-    expect(normalizeDeclaration([], ['authorship-human', 'Authorship-AI-Assisted']).kind).toBe('conflict');
-  });
-  it('tags alone work; unknown values ignored', () => {
-    expect(normalizeDeclaration([], ['rust', 'authorship-weai']).kind).toBe('weai');
-    expect(normalizeDeclaration(['porn'], ['rust']).kind).toBe('undeclared');
+  it('the same declaration written twice is not a conflict', () => {
+    expect(normalizeDeclaration([], ['AI', 'ai']).kind).toBe('ai');
   });
   it('rooms', () => {
-    expect(inRoom('ai-assisted', 'human')).toBe(false);
-    expect(inRoom('ai-generated', 'ai')).toBe(true);
+    expect(inRoom('human-with-ai', 'human')).toBe(false);
+    expect(inRoom('ai', 'ai')).toBe(true);
     expect(inRoom('conflict', 'all')).toBe(true);
+    expect(inRoom('undeclared', 'ai')).toBe(false);
   });
 });
 
@@ -36,7 +46,7 @@ describe('normalize', () => {
     expect(isOptedIn({})).toBe(false);
   });
   it('reserved tags are removed from display tags', () => {
-    expect(normalizeTags(['Tsudoi', 'authorship-human', 'Rust', 'rust', 3])).toEqual(['rust']);
+    expect(normalizeTags(['Tsudoi', 'Human', 'human with ai', 'AI', 'Rust', 'rust', 'llm', 3])).toEqual(['rust', 'llm']);
   });
   it('repo links and code detection', () => {
     expect(extractRepoLinks('see https://github.com/foo/bar.git, and https://tangled.org/@a.b/c).', '')).toEqual([
@@ -49,7 +59,7 @@ describe('normalize', () => {
   it('toDoc', () => {
     const d = toDoc('at://did:plc:a/site.standard.document/k', 'c', {
       site: 'at://did:plc:a/site.standard.publication/p', path: '/x', title: 'T', publishedAt: '2026-12-01T00:00:00Z',
-      tags: ['tsudoi', 'Go'], labels: { values: [{ val: 'authorship-human' }] },
+      tags: ['tsudoi', 'Go'], labels: { values: [{ val: 'human' }] },
     })!;
     expect(d.tags).toEqual(['go']);
     expect(d.pubUri).toBe('at://did:plc:a/site.standard.publication/p');
@@ -104,6 +114,10 @@ describe('ranking', () => {
     const legacy = { ...base, uri: 'at://did:plc:y/site.standard.document/3', did: 'did:plc:y', optIn: undefined as unknown as string };
     const out = scoreAll([base, stale, legacy], new Map(), { ages: new Map(), knownAuthors: new Set(), lens: { kind: 'global' }, now });
     expect(out.map((s) => s.doc.uri)).toEqual([base.uri]);
+  });
+  it('cached docs with an old declaration kind are treated as stale', () => {
+    expect(isCurrentCachedDoc(base)).toBe(true);
+    expect(isCurrentCachedDoc({ ...base, declaration: { ...base.declaration, kind: 'weai' as never } })).toBe(false);
   });
   it('toDoc records the opt-in tag only when the record carries it', () => {
     const rec = { site: 'https://ex.com', title: 'T', publishedAt: '2026-12-01T00:00:00Z' };

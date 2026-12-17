@@ -1,6 +1,6 @@
 // MAGI
 // ハッシュルーター（GitHub Pages で 404 フォールバック不要）
-import type { Room } from './domain/authorship';
+import { isRoom, type Room } from './domain/authorship';
 
 export interface Route {
   path: string[];
@@ -44,7 +44,7 @@ export const href = {
 
 /** 部屋フィルター（全ページ共通、localStorage に保存） */
 class RoomState {
-  room = $state<Room>((localStorage.getItem('tsudoi:room') as Room) || 'all');
+  room = $state<Room>(isRoom(localStorage.getItem('tsudoi:room')) ? (localStorage.getItem('tsudoi:room') as Room) : 'all');
   set(r: Room) {
     this.room = r;
     localStorage.setItem('tsudoi:room', r);
