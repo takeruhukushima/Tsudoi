@@ -104,8 +104,14 @@ export class TsudoiStore {
   async start() {
     if (this.started) return;
     this.started = true;
-    await this.loadCache();
+    // ライブ購読はキャッシュと無関係に先に始める（キャッシュが読めない・遅いブラウザでも OFFLINE のまま止まらない）
     this.startLive();
+    try {
+      await this.loadCache();
+    } catch (e) {
+      // キャッシュは無くても動く。読めなかったら PDS から取り直すだけ
+      console.warn('[tsudoi] キャッシュを読めませんでした', e);
+    }
     try {
       await this.refresh();
     } catch (e) {
@@ -124,12 +130,14 @@ export class TsudoiStore {
       this.kv.getAll<unknown>('meta'),
       this.kv.getAll<{ did: string }>('discovery'),
     ]);
-    for (const [uri, v] of discovery) if (typeof v?.did === 'string') this.known.set(uri, v.did);
+    for (const [uri, v] of discovery) if (typeof v?.did === 'string' && !this.liveSeq.has(uri)) this.known.set(uri, v.did);
     // 今の形式でない記事（別のオプトインタグで拾った・旧形式の申告）は表示用キャッシュから捨てて、その著者を取り直す。
     // URI は発見の記録に残すので、取り直しに失敗しても次回また確認しにいける
     const purged: string[] = [];
     const recheck = new Set<string>();
     for (const [k, v] of docs) {
+      // 読み込み中に Jetstream で動いた記事は、ライブのほうが新しいので古いキャッシュで上書き・復活させない
+      if (this.liveSeq.has(k) || this.docs.has(k)) continue;
       if (isCurrentCachedDoc(v)) this.docs.set(k, v);
       else {
         purged.push(k);

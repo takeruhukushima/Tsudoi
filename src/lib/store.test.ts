@@ -24,11 +24,13 @@ class FakeNet implements DataSource {
   /** 設定すると listRecords は「呼ばれた時点の一覧」を持ったまま、gate が開くまで返らない */
   gate: Promise<void> | null = null;
   emit: (e: CommitEvent) => void = () => {};
+  liveStarted = false;
 
   put(rkey: string, tags: string[]) {
     this.pds.set(uriOf(rkey), rec(tags));
   }
   live(onCommit: (e: CommitEvent) => void) {
+    this.liveStarted = true;
     this.emit = onCommit;
     return { close() {} };
   }
@@ -298,6 +300,62 @@ describe('消えるのは PDS から削除・タグ外しのときだけ', () =>
     const s1 = await boot(net, kv);
     expect(s1.docs.has(uriOf('gone'))).toBe(false);
     expect((await kv.getAll('discovery')).has(uriOf('gone'))).toBe(false);
+  });
+});
+
+describe('キャッシュが読めない・遅いブラウザでも起動が止まらない', () => {
+  it('キャッシュの読み込みが失敗しても、ライブ購読を始めて PDS から表示する', async () => {
+    const net = new FakeNet();
+    const kv = new MemoryKV();
+    kv.getAll = async () => {
+      throw new Error('IndexedDB broken');
+    };
+    net.put('a', ['Tsudoi']);
+    net.seedFile = seedNow('a');
+    const s = await boot(net, kv);
+    expect(net.liveStarted).toBe(true);
+    expect(s.docs.has(uriOf('a'))).toBe(true);
+  });
+
+  it('キャッシュの読み込みが返ってこなくても、ライブ購読は先に始まっている', async () => {
+    const net = new FakeNet();
+    const kv = new MemoryKV();
+    kv.getAll = () => new Promise(() => {});
+    const s = new TsudoiStore(net, kv);
+    void s.start();
+    await settle();
+    expect(net.liveStarted).toBe(true);
+    net.commit('b', 'update', ['Tsudoi']);
+    expect(s.docs.has(uriOf('b'))).toBe(true);
+  });
+
+  it('読み込み中に live で更新・削除された記事を、遅れて届いた古いキャッシュで上書き・復活させない', async () => {
+    const net = new FakeNet();
+    const kv = new MemoryKV();
+    await kv.putMany('docs', [
+      [uriOf('b'), toDoc(uriOf('b'), 'c', rec(['Tsudoi']))!],
+      [uriOf('d'), toDoc(uriOf('d'), 'c', rec(['Tsudoi']))!],
+    ]);
+    const realGetAll = kv.getAll.bind(kv);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    kv.getAll = async <T,>(n: StoreName) => {
+      await gate;
+      return realGetAll<T>(n);
+    };
+    net.seedFile = seedNow();
+    // PDS の取り直しで直ってしまわないよう、PDS は読めないことにする（キャッシュとライブの順序だけを見る）
+    net.failList = true;
+    net.failGet = true;
+    const s = new TsudoiStore(net, kv);
+    const starting = s.start();
+    await settle();
+    net.commit('b', 'update', ['Tsudoi', 'Human']);
+    net.commit('d', 'delete');
+    release();
+    await starting;
+    expect(s.docs.get(uriOf('b'))?.declaration.kind).toBe('human');
+    expect(s.docs.has(uriOf('d'))).toBe(false);
   });
 });
 // /MAGI

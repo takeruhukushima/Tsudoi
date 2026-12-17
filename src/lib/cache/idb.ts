@@ -10,25 +10,54 @@ export const STORES = ['docs', 'pubs', 'profiles', 'engagement', 'ages', 'meta',
 export type StoreName = (typeof STORES)[number];
 
 let dbp: Promise<IDBDatabase | null> | null = null;
+let db: IDBDatabase | null = null;
+
+/**
+ * DB を開けるまで待つ上限。ブラウザによっては、旧版の DB を開いたままのタブがあると
+ * blocked も success も来ずに open が返らない。待ち続けると起動処理（とライブ購読）まで止まるので、諦めてメモリだけで動く
+ */
+export const OPEN_TIMEOUT_MS = 3000;
 
 function open(): Promise<IDBDatabase | null> {
   if (!dbp) {
     dbp = new Promise((resolve) => {
-      if (typeof indexedDB === 'undefined') return resolve(null);
-      const req = indexedDB.open(DB_NAME, VERSION);
+      let settled = false;
+      const done = (v: IDBDatabase | null, why?: string) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (why) console.warn(`[tsudoi] IndexedDB を使わずメモリだけで動きます: ${why}`);
+        resolve(v);
+      };
+      const timer = setTimeout(() => done(null, `${OPEN_TIMEOUT_MS}ms 待っても開けませんでした（別タブが古い版の DB を開いている可能性）`), OPEN_TIMEOUT_MS);
+      if (typeof indexedDB === 'undefined') return done(null);
+      let req: IDBOpenDBRequest;
+      try {
+        req = indexedDB.open(DB_NAME, VERSION);
+      } catch (e) {
+        return done(null, String(e));
+      }
       req.onupgradeneeded = () => {
         for (const s of STORES) if (!req.result.objectStoreNames.contains(s)) req.result.createObjectStore(s);
       };
       req.onsuccess = () => {
-        // 新しい版のタブが DB を上げようとしたら、こちらは接続を譲る（古いタブが新しいタブを塞がない）
-        req.result.onversionchange = () => req.result.close();
-        resolve(req.result);
+        const opened = req.result;
+        // 新しい版のタブが DB を上げようとしたら、こちらは接続を譲る（古いタブが新しいタブを塞がない）。以後はメモリだけで動く
+        opened.onversionchange = () => {
+          opened.close();
+          if (db === opened) db = null;
+        };
+        // 待ちきれずにメモリ動作へ切り替えた後に開けた接続は、使わずに閉じる（相手の更新を塞がない）
+        if (settled) return opened.close();
+        db = opened;
+        done(opened);
       };
-      req.onerror = () => resolve(null);
-      req.onblocked = () => resolve(null);
+      req.onerror = () => done(null, String(req.error));
+      req.onblocked = () => done(null, '別タブが古い版の DB を開いています');
     });
   }
-  return dbp;
+  // 譲って閉じた後は使わない
+  return dbp.then((d) => (d && d === db ? d : null));
 }
 
 function tx<T>(store: StoreName, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
@@ -36,8 +65,16 @@ function tx<T>(store: StoreName, mode: IDBTransactionMode, fn: (s: IDBObjectStor
     (db) =>
       new Promise((resolve) => {
         if (!db) return resolve(undefined);
-        const t = db.transaction(store, mode);
-        const req = fn(t.objectStore(store));
+        let t: IDBTransaction;
+        let req: IDBRequest<T> | void;
+        try {
+          t = db.transaction(store, mode);
+          req = fn(t.objectStore(store));
+        } catch (e) {
+          // 接続が閉じられた・ストアが無い等。キャッシュは無くても動くので、失敗は握って先へ進む
+          console.warn('[tsudoi] IndexedDB', e);
+          return resolve(undefined);
+        }
         t.oncomplete = () => resolve(req ? (req.result as T) : undefined);
         t.onerror = () => resolve(undefined);
         t.onabort = () => resolve(undefined);
@@ -50,7 +87,13 @@ export async function getAll<T>(store: StoreName): Promise<Map<string, T>> {
   const db = await open();
   if (!db) return m;
   await new Promise<void>((resolve) => {
-    const req = db.transaction(store, 'readonly').objectStore(store).openCursor();
+    let req: IDBRequest<IDBCursorWithValue | null>;
+    try {
+      req = db.transaction(store, 'readonly').objectStore(store).openCursor();
+    } catch (e) {
+      console.warn('[tsudoi] IndexedDB', e);
+      return resolve();
+    }
     req.onsuccess = () => {
       const c = req.result;
       if (!c) return resolve();
