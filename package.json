@@ -1,0 +1,35 @@
+{
+  "name": "tsudoi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tsudoi (集い) — a Standard.site AppView for engineering blogs. Static, no login, reads AT Protocol from the browser.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "measure": "node scripts/phase0-measure.mjs",
+    "seeds": "node scripts/build-seeds.mjs",
+    "diorama": "/Applications/Blender.app/Contents/MacOS/Blender -b -P blender/build_diorama.py"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tsconfig/svelte": "^5.0.9",
+    "@types/three": "^0.187.0",
+    "svelte": "^5.61.1",
+    "svelte-check": "^4.8.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "pnpm@12.9.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT"
+}

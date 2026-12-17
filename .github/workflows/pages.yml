@@ -1,0 +1,63 @@
+# MAGI
+# GitHub Pages へのデプロイ＋seed 生成。Worker・DB・ログインなし。
+# - push（main）・30分ごとの cron・手動で実行
+# - 前回デプロイした /data/seeds.json の cursor から Jetstream を追い、Tsudoi タグ付き記事の URI だけを seeds.json に書いて一緒にデプロイする
+#   （状態はデプロイ物の中にだけ持つので、リポジトリへの自動コミットはしない）
+# - seed 生成が失敗してもサイトはデプロイする（ブラウザ側のライブ取得と著者単位の listRecords だけで動く）
+# 注意：GitHub は 60 日間リポジトリに動きが無いと schedule を自動で止める
+name: Deploy to Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - id: pages
+        uses: actions/configure-pages@v5
+      - name: Build seeds (Jetstream → Tsudoi-tagged URIs)
+        continue-on-error: true
+        run: >
+          node scripts/build-seeds.mjs
+          --prev "${{ steps.pages.outputs.base_url }}/data/seeds.json"
+          --out public/data/seeds.json
+          --max-seconds 300
+          --bootstrap-hours 24
+      - run: pnpm build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+# /MAGI

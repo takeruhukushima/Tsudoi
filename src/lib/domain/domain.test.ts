@@ -1,0 +1,110 @@
+// MAGI
+import { describe, expect, it } from 'vitest';
+import { inRoom, normalizeDeclaration } from './authorship';
+import { canonicalUrl, findDocumentLink, wellKnownUrl } from './canonical';
+import { isOptedIn, normalizeTags, toDoc, extractRepoLinks, detectCode } from './normalize';
+import { hnTrend, isSyndicationLike, points, recommenderWeight, scoreAll } from './ranking';
+import type { Doc, Engagement } from '../types';
+
+describe('declaration', () => {
+  it('labels win over tags, but the disagreement is recorded', () => {
+    const d = normalizeDeclaration(['authorship-human'], ['authorship-ai-generated']);
+    expect(d).toMatchObject({ kind: 'human', source: 'labels', tagsDisagree: true });
+  });
+  it('multiple declarations in labels are a conflict, not a pick', () => {
+    expect(normalizeDeclaration(['authorship-human', 'authorship-weai']).kind).toBe('conflict');
+  });
+  it('multiple declarations in tags are a conflict', () => {
+    expect(normalizeDeclaration([], ['authorship-human', 'Authorship-AI-Assisted']).kind).toBe('conflict');
+  });
+  it('tags alone work; unknown values ignored', () => {
+    expect(normalizeDeclaration([], ['rust', 'authorship-weai']).kind).toBe('weai');
+    expect(normalizeDeclaration(['porn'], ['rust']).kind).toBe('undeclared');
+  });
+  it('rooms', () => {
+    expect(inRoom('ai-assisted', 'human')).toBe(false);
+    expect(inRoom('ai-generated', 'ai')).toBe(true);
+    expect(inRoom('conflict', 'all')).toBe(true);
+  });
+});
+
+describe('normalize', () => {
+  it('opt-in tag is case-insensitive and tolerates #', () => {
+    expect(isOptedIn({ tags: ['Rust', 'Tsudoi'] })).toBe(true);
+    expect(isOptedIn({ tags: ['#tsudoi'] })).toBe(true);
+    expect(isOptedIn({ tags: ['tsudoi-like'] })).toBe(false);
+    expect(isOptedIn({})).toBe(false);
+  });
+  it('reserved tags are removed from display tags', () => {
+    expect(normalizeTags(['Tsudoi', 'authorship-human', 'Rust', 'rust', 3])).toEqual(['rust']);
+  });
+  it('repo links and code detection', () => {
+    expect(extractRepoLinks('see https://github.com/foo/bar.git, and https://tangled.org/@a.b/c).', '')).toEqual([
+      'https://github.com/foo/bar',
+      'https://tangled.org/@a.b/c',
+    ]);
+    expect(detectCode('', '{"$type":"pub.leaflet.blocks.code","x":1}')).toBe(true);
+    expect(detectCode('plain', '{}')).toBe(false);
+  });
+  it('toDoc', () => {
+    const d = toDoc('at://did:plc:a/site.standard.document/k', 'c', {
+      site: 'at://did:plc:a/site.standard.publication/p', path: '/x', title: 'T', publishedAt: '2026-12-01T00:00:00Z',
+      tags: ['tsudoi', 'Go'], labels: { values: [{ val: 'authorship-human' }] },
+    })!;
+    expect(d.tags).toEqual(['go']);
+    expect(d.pubUri).toBe('at://did:plc:a/site.standard.publication/p');
+    expect(d.declaration.kind).toBe('human');
+  });
+});
+
+describe('canonical', () => {
+  it('joins url and path without double slashes', () => {
+    expect(canonicalUrl({ site: 'at://x', pubUri: 'at://x', path: '/a/b' }, { url: 'https://ex.com/' })).toBe('https://ex.com/a/b');
+    expect(canonicalUrl({ site: 'https://ex.com/blog', path: 'p' })).toBe('https://ex.com/blog/p');
+    expect(canonicalUrl({ site: 'at://x', pubUri: 'at://x' })).toBeUndefined();
+  });
+  it('well-known path for non-root publications', () => {
+    expect(wellKnownUrl('https://ex.com/blog/')).toBe('https://ex.com/.well-known/site.standard.publication/blog');
+    expect(wellKnownUrl('https://ex.com')).toBe('https://ex.com/.well-known/site.standard.publication');
+  });
+  it('finds link rel in html', () => {
+    expect(findDocumentLink('<head><link href="at://d/site.standard.document/k" rel="site.standard.document"></head>')).toBe('at://d/site.standard.document/k');
+  });
+});
+
+const base: Doc = {
+  uri: 'at://did:plc:me/site.standard.document/1', did: 'did:plc:me', rkey: '1', site: 'at://did:plc:me/site.standard.publication/p',
+  pubUri: 'at://did:plc:me/site.standard.publication/p', title: 't', text: '', publishedAt: '2026-12-17T00:00:00Z', tags: [],
+  declaration: { kind: 'undeclared', source: 'none', tagsDisagree: false, values: [] }, repoLinks: [], hasCode: false, seenAt: 0,
+};
+const now = Date.parse('2026-12-17T10:00:00Z');
+
+describe('ranking', () => {
+  it('self recommends are excluded', () => {
+    const eng: Engagement = { uri: base.uri, recommends: 1, recommenders: ['did:plc:me'], subscriptions: 0, mentions: 0, reads: 0, fetchedAt: 0 };
+    const p = points(base, eng, { ages: new Map(), knownAuthors: new Set(), lens: { kind: 'global' }, now });
+    expect(p.recommends).toBe(0);
+    expect(p.points).toBe(0);
+  });
+  it('new accounts weigh less, known authors more', () => {
+    expect(recommenderWeight({ did: 'x', createdAt: '2026-12-15T00:00:00Z', fetchedAt: 0 }, false, now)).toBeCloseTo(0.1);
+    expect(recommenderWeight({ did: 'x', createdAt: '2020-01-01T00:00:00Z', fetchedAt: 0 }, true, now)).toBe(1);
+  });
+  it('HN decay prefers fresh at equal score', () => {
+    expect(hnTrend(5, '2026-12-17T09:00:00Z', now)).toBeGreaterThan(hnTrend(5, '2026-12-16T09:00:00Z', now));
+  });
+  it('syndication-like hosts and bursts are removed', () => {
+    const loose = { ...base, pubUri: undefined, site: 'https://dev.to/someone' };
+    expect(isSyndicationLike(loose, new Map())).toBe(true);
+    expect(isSyndicationLike(base, new Map([['did:plc:me', 50]]))).toBe(true);
+    expect(scoreAll([loose, base], new Map(), { ages: new Map(), knownAuthors: new Set(), lens: { kind: 'global' }, now })).toHaveLength(1);
+  });
+  it('follow lens boosts recommendations from followed accounts', () => {
+    const eng: Engagement = { uri: base.uri, recommends: 1, recommenders: ['did:plc:friend'], subscriptions: 0, mentions: 0, reads: 0, fetchedAt: 0 };
+    const ctx = { ages: new Map(), knownAuthors: new Set<string>(), now };
+    const g = points(base, eng, { ...ctx, lens: { kind: 'global' } }).points;
+    const m = points(base, eng, { ...ctx, lens: { kind: 'me', follows: ['did:plc:friend'] } }).points;
+    expect(m).toBeGreaterThan(g);
+  });
+});
+// /MAGI
