@@ -4,6 +4,7 @@
 // Worker（Void/D1）版の AppView API を読む実装に差し替える。
 import { LIMITS } from '../config/site';
 import { documentEngagement, publicationSubscriptions, type RawEngagement } from './atproto/constellation';
+import { HttpError } from './atproto/http';
 import { fetchAccountCreatedAt } from './atproto/identity';
 import { subscribe, type CommitEvent, type JetstreamHandle } from './atproto/jetstream';
 import { getRecord, listRecords } from './atproto/pds';
@@ -22,9 +23,14 @@ export interface AuthorDocs {
   complete: boolean;
 }
 
+/** 記事1件の現在値。gone = PDS に無い／Tsudoi タグが外れた／不正。読めなかったときは throw（＝未確認） */
+export type DocCheck = { status: 'ok'; doc: Doc } | { status: 'gone' };
+
 export interface DataSource {
   seeds(): Promise<SeedsFile | null>;
   authorDocs(did: string): Promise<AuthorDocs>;
+  /** 著者一覧が取れない・一覧の範囲外のときに、既知の URI を個別に確認する */
+  documentRecord(uri: string): Promise<DocCheck>;
   publication(uri: string): Promise<Publication | null>;
   profiles(dids: string[]): Promise<Profile[]>;
   engagement(docUri: string, canonicalUrl: string | undefined): Promise<RawEngagement>;
@@ -49,6 +55,21 @@ export class BrowserSource implements DataSource {
     }
     const last = records.at(-1);
     return { docs, complete, oldestRkey: last ? parseAtUri(last.uri)?.rkey : undefined };
+  }
+
+  async documentRecord(uri: string): Promise<DocCheck> {
+    const p = parseAtUri(uri);
+    if (!p) return { status: 'gone' };
+    try {
+      const r = await getRecord<StandardDocumentRecord>(p.did, p.collection, p.rkey);
+      if (!isValidDocumentRecord(r.value) || !isOptedIn(r.value)) return { status: 'gone' };
+      const d = toDoc(uri, r.cid, r.value);
+      return d ? { status: 'ok', doc: d } : { status: 'gone' };
+    } catch (e) {
+      // 「無い」と言い切れるのは PDS が RecordNotFound を返したときだけ。それ以外の失敗は未確認として投げ直す
+      if (e instanceof HttpError && (e.status === 404 || e.error === 'RecordNotFound')) return { status: 'gone' };
+      throw e;
+    }
   }
 
   async publication(uri: string): Promise<Publication | null> {
