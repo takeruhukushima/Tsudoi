@@ -17,7 +17,9 @@ export interface SeedsFile {
 
 export async function fetchSeeds(): Promise<SeedsFile | null> {
   try {
-    return await getJson<SeedsFile>(ENDPOINTS.seeds, { timeoutMs: 8000 });
+    // GitHub Pages は cache-control: max-age=600 を返すので、既定だと最大10分前の seed を掴む。
+    // no-cache は ETag で毎回再検証する（変わっていなければ 304 で本体は落とさない）。URL に乱数は付けない
+    return await getJson<SeedsFile>(ENDPOINTS.seeds, { timeoutMs: 8000, cache: 'no-cache' });
   } catch {
     return null;
   }

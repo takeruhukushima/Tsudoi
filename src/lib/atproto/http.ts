@@ -1,12 +1,19 @@
 // MAGI
 /** fetch + JSON。タイムアウトと簡単な同時実行制限つき */
-export async function getJson<T>(url: string, { timeoutMs = 15000, signal }: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<T> {
+export async function getJson<T>(
+  url: string,
+  { timeoutMs = 15000, signal, cache }: { timeoutMs?: number; signal?: AbortSignal; cache?: RequestCache } = {},
+): Promise<T> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   signal?.addEventListener('abort', () => ctl.abort(), { once: true });
   try {
-    const res = await fetch(url, { signal: ctl.signal, headers: { accept: 'application/json' } });
-    if (!res.ok) throw new HttpError(res.status, url);
+    const res = await fetch(url, { signal: ctl.signal, headers: { accept: 'application/json' }, cache });
+    if (!res.ok) {
+      // XRPC は {"error":"RecordNotFound"} のように理由を返す。「無い」と「読めなかった」を区別するために残す
+      const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+      throw new HttpError(res.status, url, typeof body?.error === 'string' ? body.error : undefined);
+    }
     return (await res.json()) as T;
   } finally {
     clearTimeout(timer);
@@ -14,8 +21,8 @@ export async function getJson<T>(url: string, { timeoutMs = 15000, signal }: { t
 }
 
 export class HttpError extends Error {
-  constructor(public status: number, public url: string) {
-    super(`HTTP ${status} ${url}`);
+  constructor(public status: number, public url: string, public error?: string) {
+    super(`HTTP ${status}${error ? ` ${error}` : ''} ${url}`);
   }
 }
 

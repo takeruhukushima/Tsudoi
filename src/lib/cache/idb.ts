@@ -2,8 +2,11 @@
 // IndexedDB の小さな KV ラッパー。初回だけ重く、2回目からはキャッシュから即描画する。
 // IndexedDB が使えない環境（プライベートモード等）ではメモリだけで動く。
 const DB_NAME = 'tsudoi';
-const VERSION = 1;
-export const STORES = ['docs', 'pubs', 'profiles', 'engagement', 'ages', 'meta'] as const;
+const VERSION = 2;
+// discovery: 一度見つけた Tsudoi 記事の URI → 著者 DID。表示用キャッシュ（docs）とは別に持つ「発見の記録」。
+// docs が形式変更で捨てられても、キャッシュを消しても、seed が遅れていても、ここから著者 PDS を確認しにいける。
+// 中身は URI だけで、表示するかどうかは毎回 PDS の現在値で決めるので、残しておいて害はない
+export const STORES = ['docs', 'pubs', 'profiles', 'engagement', 'ages', 'meta', 'discovery'] as const;
 export type StoreName = (typeof STORES)[number];
 
 let dbp: Promise<IDBDatabase | null> | null = null;
@@ -16,7 +19,11 @@ function open(): Promise<IDBDatabase | null> {
       req.onupgradeneeded = () => {
         for (const s of STORES) if (!req.result.objectStoreNames.contains(s)) req.result.createObjectStore(s);
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        // 新しい版のタブが DB を上げようとしたら、こちらは接続を譲る（古いタブが新しいタブを塞がない）
+        req.result.onversionchange = () => req.result.close();
+        resolve(req.result);
+      };
       req.onerror = () => resolve(null);
       req.onblocked = () => resolve(null);
     });
@@ -71,10 +78,22 @@ export async function delMany(store: StoreName, keys: string[]): Promise<void> {
   });
 }
 
+/** 「キャッシュを消す」。発見の記録（discovery）は残す：消すと seed 反映まで記事を見つけ直せなくなる */
 export async function clearAll(): Promise<void> {
-  for (const s of STORES) await tx(s, 'readwrite', (st) => st.clear());
+  for (const s of STORES) if (s !== 'discovery') await tx(s, 'readwrite', (st) => st.clear());
   localStorage.removeItem('tsudoi:jetstream-cursor');
 }
+
+/** ストアが使う永続化の口。テストではメモリ実装に差し替える */
+export interface KV {
+  getAll<T>(store: StoreName): Promise<Map<string, T>>;
+  get<T>(store: StoreName, key: string): Promise<T | undefined>;
+  putMany<T>(store: StoreName, entries: [string, T][]): Promise<void>;
+  delMany(store: StoreName, keys: string[]): Promise<void>;
+  clearAll(): Promise<void>;
+}
+
+export const idb: KV = { getAll, get, putMany, delMany, clearAll };
 
 /** Svelte の proxy を構造化複製できる素のオブジェクトにする */
 function $snapshot<T>(v: T): T {
