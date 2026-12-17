@@ -1,7 +1,7 @@
 // MAGI
 // アプリ内部の正規化済みデータ型。lexicon の生 record（site.standard.*）はデータ層で変換してからここに入る。
 
-export type Authorship = 'human' | 'ai-assisted' | 'weai' | 'ai-generated' | 'undeclared' | 'conflict';
+export type Authorship = 'human' | 'human-with-ai' | 'ai' | 'undeclared' | 'conflict';
 
 export interface Declaration {
   kind: Authorship;

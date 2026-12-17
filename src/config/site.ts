@@ -4,16 +4,33 @@
 /** 収集の入口：このタグ（大文字小文字無視）が付いた記事だけを集計する（著者のオプトイン） */
 export const OPT_IN_TAG = 'tsudoi';
 
-/** AI 申告の値。selfLabels（labels.values[].val）と tags の両方で同じ値を読む */
-export const AUTHORSHIP_VALUES = [
-  'authorship-human',
-  'authorship-ai-assisted',
-  'authorship-weai',
-  'authorship-ai-generated',
+/**
+ * 申告（誰が書いたか）。tags と selfLabels（labels.values[].val）の両方で読む。
+ * 比較は declarationKey() で正規化する（大文字小文字・#・空白/ハイフン/アンダースコアの違いを無視）。
+ *   human          → 'human'
+ *   human with ai  → 'human-with-ai'（Human_with_AI, human-with-ai も同じ）
+ *   ai / AI        → 'ai'
+ * 注意：`ai` は話題のタグとしても使われるが、Takeru の判断（2026-12-17）で申告として扱う。
+ */
+export const DECLARATIONS = [
+  { key: 'human', tag: 'human' },
+  { key: 'human-with-ai', tag: 'human with ai' },
+  { key: 'ai', tag: 'ai' },
 ] as const;
+export type DeclarationKey = (typeof DECLARATIONS)[number]['key'];
 
-/** 通常のタグ表示・タグ検索から外す予約タグ */
-export const RESERVED_TAGS = new Set<string>([OPT_IN_TAG, ...AUTHORSHIP_VALUES]);
+export function declarationKey(raw: string): string {
+  return raw.trim().toLowerCase().replace(/^#/, '').trim().replace(/[\s_-]+/g, '-');
+}
+
+const DECLARATION_KEYS = new Set<string>(DECLARATIONS.map((d) => d.key));
+export const isDeclarationKey = (k: string): k is DeclarationKey => DECLARATION_KEYS.has(k);
+
+/** 通常のタグ表示・タグ検索から外す予約タグ（オプトインタグと申告タグ） */
+export function isReservedTag(raw: string): boolean {
+  const k = declarationKey(raw);
+  return k === OPT_IN_TAG || DECLARATION_KEYS.has(k);
+}
 
 export const ENDPOINTS = {
   jetstream: [
@@ -47,7 +64,7 @@ export const ENGINEERING_TAGS = new Set([
   'rust', 'go', 'golang', 'typescript', 'javascript', 'python', 'zig', 'swift', 'kotlin', 'c', 'cpp', 'haskell', 'ocaml', 'elixir',
   'svelte', 'react', 'astro', 'vite', 'node', 'deno', 'bun', 'wasm', 'webassembly',
   'atproto', 'bluesky', 'cloudflare', 'database', 'sql', 'sqlite', 'postgres', 'linux', 'nix', 'security',
-  'ml', 'ai', 'llm', 'oss', 'opensource', 'git', 'api', 'architecture', 'testing',
+  'ml', 'llm', 'oss', 'opensource', 'git', 'api', 'architecture', 'testing',
   'プログラミング', '開発', 'エンジニア', 'インフラ', 'セキュリティ',
 ]);
 

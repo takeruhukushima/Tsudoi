@@ -11,7 +11,7 @@
 <ol>
   <li><a href="https://leaflet.pub" target="_blank" rel="noopener">Leaflet</a>・pckt・Offprint など、<code>site.standard.document</code> を書き出すエディタで記事を書く</li>
   <li>タグに <code>{OPT_IN_TAG}</code> を付ける（大文字小文字は問いません）。これがオプトインです</li>
-  <li>任意：selfLabels か tags で申告（authorship-human など）。<a href="#/badges">申告バッジ</a>を参照</li>
+  <li>任意：タグで申告（<code>human</code>／<code>human with ai</code>／<code>ai</code>）。<a href="#/badges">申告バッジ</a>を参照</li>
 </ol>
 
 <h2>しくみ</h2>

@@ -36,7 +36,7 @@ export const HOTSPOTS: Hotspot[] = [
   { id: 'hotspot_ranking', label: 'ランキング', object: 'トロフィー', href: href.ranking(), x: 56.2, y: 30 },
   { id: 'hotspot_human', label: 'human の部屋', object: '万年筆と原稿', href: href.room('human'), x: 53.5, y: 51.5 },
   { id: 'hotspot_ai', label: 'AI の部屋', object: '小さなロボット', href: href.room('ai'), x: 61.2, y: 44.5 },
-  { id: 'hotspot_weai', label: 'WEAI の部屋', object: '共有ノート（棚の本）', href: href.room('weai'), x: 72, y: 68 },
+  { id: 'hotspot_weai', label: 'human with AI の部屋', object: '共有ノート（棚の本）', href: href.room('human-with-ai'), x: 72, y: 68 },
   { id: 'hotspot_tags', label: 'タグ', object: 'ラベルの付いた引き出し', href: href.tags(), x: 18.5, y: 74 },
   { id: 'hotspot_search', label: '検索', object: '望遠鏡と虫眼鏡', href: href.search(), x: 67.5, y: 39 },
   { id: 'hotspot_git', label: 'GitHub／Tangled', object: 'サーバーラック', href: href.git(), x: 84.3, y: 51.5 },

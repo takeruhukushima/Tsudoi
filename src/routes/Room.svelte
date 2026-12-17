@@ -1,12 +1,12 @@
 <!-- MAGI -->
 <script lang="ts">
-  import { ROOMS, type Room } from '../lib/domain/authorship';
+  import { ROOMS, isRoom, type Room } from '../lib/domain/authorship';
   import { roomState } from '../lib/router.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import Home from './Home.svelte';
   let { room }: { room: Room } = $props();
   $effect(() => {
-    if (ROOMS.some((r) => r.id === room)) roomState.set(room);
+    if (isRoom(room)) roomState.set(room);
   });
   const info = $derived(ROOMS.find((r) => r.id === room));
 </script>

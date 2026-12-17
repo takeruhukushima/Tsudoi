@@ -203,9 +203,8 @@ input:focus { outline: none; border-color: var(--brass); box-shadow: 0 0 0 3px c
 .badge { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.08rem 0.6rem 0.08rem 0.5rem; border-radius: 999px; font-size: 0.74rem; font-weight: 600; color: var(--badge, var(--muted)); background: color-mix(in srgb, var(--badge, var(--muted)) 11%, transparent); border: 1px solid color-mix(in srgb, var(--badge, var(--muted)) 28%, transparent); }
 .badge-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .badge-human { --badge: var(--human); }
-.badge-ai-generated { --badge: var(--ai); }
-.badge-weai { --badge: var(--weai); }
-.badge-ai-assisted { --badge: var(--assist); }
+.badge-ai { --badge: var(--ai); }
+.badge-human-with-ai { --badge: var(--weai); }
 .badge-undeclared { --badge: var(--muted); border-style: dashed; background: transparent; }
 .badge-conflict { --badge: var(--warn); }
 .more { display: block; margin: 1.6rem auto 0; padding: 0.5rem 1.4rem; border-radius: 999px; }

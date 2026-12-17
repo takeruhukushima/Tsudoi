@@ -14,9 +14,13 @@ Standard.site で書かれたエンジニアブログを集めて並べる AppVi
 
 1. Leaflet などで、`site.standard.document` を書き出す記事を書く
 2. **タグに `Tsudoi` を付ける**（大文字小文字は問いません）。これがオプトインで、このタグが無い記事は載りません
-3. 任意：申告を付ける。`labels`（selfLabels）か `tags` に、次のどれかひとつを入れます
-   `authorship-human` / `authorship-ai-assisted` / `authorship-weai` / `authorship-ai-generated`
-   Leaflet は selfLabels を書き出さない（2026-12 時点の実測）ので、Leaflet では tags が申告の場所になります
+3. 任意：誰が書いたかをタグでひとつ申告する
+   - `human`：人間が書いた
+   - `human with ai`：人と AI で書いた
+   - `ai`（`AI`）：AI が書いた
+   大文字小文字・`#`・空白/ハイフン/アンダースコアの違いは問いません。2つ以上付けると「申告矛盾」になります。
+   selfLabels（`labels`）を書けるエディタなら `human` / `human-with-ai` / `ai` も読み、tags より優先します。
+   申告タグは予約タグなので、通常のタグ一覧には出ません（AI が話題の記事に `ai` を付けると「AI が書いた」扱いになります）
 
 編集・削除は書いたエディタで行います。タグを外すか記事を消せば、Tsudoi からも消えます。
 
@@ -50,7 +54,7 @@ Svelte 5、Vite、素の Three.js を使っています（React と React Three 
 
 - データ取得層は `src/lib/source.ts` の `DataSource` インターフェースに分けてあります。Worker（Void/D1）版へ移るときは、この実装を差し替えます。移る条件は、検索の網羅性・削除の即時反映・集計の重さのどれかが問題になったときです
 - ドメインロジックは `src/lib/domain/` にあります
-  - `authorship.ts`：申告の正規化（labels を優先し、tags も読む。矛盾したら「申告矛盾」とし、どちらかを選ばない）
+  - `authorship.ts`：申告の正規化（human / human with ai / ai。labels を優先し、tags も読む。矛盾したら「申告矛盾」とし、どちらかを選ばない）
   - `normalize.ts`：オプトイン判定と予約タグの除去
   - `ranking.ts`：篩い分けとランキング
   - `canonical.ts`：canonical URL と検証
@@ -116,7 +120,7 @@ seed が無くてもサイトは動きます。その場合、見えるのはラ
 | `hotspot_ranking` | トロフィー・表彰台 | ランキング |
 | `hotspot_human` | 万年筆と原稿 | human の部屋 |
 | `hotspot_ai` | 小さなロボット | AI の部屋 |
-| `hotspot_weai` | 共有ノート | WEAI の部屋 |
+| `hotspot_weai` | 共有ノート | human with AI の部屋 |
 | `hotspot_tags` | ラベル引き出し・標識 | タグ |
 | `hotspot_search` | 望遠鏡・虫眼鏡 | 検索 |
 | `hotspot_git` | Git 模型・サーバーラック | GitHub／Tangled |

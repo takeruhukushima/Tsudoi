@@ -1,7 +1,7 @@
 <!-- MAGI -->
 <script lang="ts">
   import PageHeader from '../components/PageHeader.svelte';
-  import { AUTHORSHIP_VALUES, OPT_IN_TAG } from '../config/site';
+  import { DECLARATIONS, OPT_IN_TAG } from '../config/site';
   import { href } from '../lib/router.svelte';
   let copied = $state<string | null>(null);
   async function copy(v: string) {
@@ -28,9 +28,9 @@
     このタグが無い記事は Tsudoi に載りません
   </li>
   <li>
-    任意：申告タグをひとつ付ける（# は付けません）。Leaflet は selfLabels を書き出さないので、タグが申告の場所になります
+    任意：誰が書いたかのタグをひとつ付ける（人間なら <code>human</code>、人とAIなら <code>human with ai</code>、AIなら <code>ai</code>）
     <div class="chips">
-      {#each AUTHORSHIP_VALUES as v (v)}<button class="chip" onclick={() => copy(v)}>{v}</button>{/each}
+      {#each DECLARATIONS as d (d.key)}<button class="chip" onclick={() => copy(d.tag)}>{d.tag}</button>{/each}
     </div>
     {#if copied}<small class="muted">「{copied}」をコピーしました</small>{/if}
   </li>
@@ -48,7 +48,7 @@
 <h2>Leaflet 以外</h2>
 <p>
   pckt・Offprint など、<code>site.standard.document</code> を書き出すエディタならどれでも構いません。タグに <code>{OPT_IN_TAG}</code> が入っていれば拾います。
-  selfLabels を書けるエディタでは、<code>labels</code> に申告を入れるのが推奨です（tags と食い違ったら labels を優先します）。
+  selfLabels を書けるエディタでは <code>labels</code> に <code>human</code>／<code>human-with-ai</code>／<code>ai</code> を入れても読みます（tags と食い違ったら labels を優先します）。
   GitHub リポジトリの Markdown から GitHub Actions で発行する方法は、次の段階でテンプレートとして用意します。
 </p>
 <p>
