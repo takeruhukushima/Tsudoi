@@ -75,7 +75,7 @@ describe('canonical', () => {
 const base: Doc = {
   uri: 'at://did:plc:me/site.standard.document/1', did: 'did:plc:me', rkey: '1', site: 'at://did:plc:me/site.standard.publication/p',
   pubUri: 'at://did:plc:me/site.standard.publication/p', title: 't', text: '', publishedAt: '2026-12-17T00:00:00Z', tags: [],
-  declaration: { kind: 'undeclared', source: 'none', tagsDisagree: false, values: [] }, repoLinks: [], hasCode: false, seenAt: 0,
+  declaration: { kind: 'undeclared', source: 'none', tagsDisagree: false, values: [] }, repoLinks: [], hasCode: false, seenAt: 0, optIn: 'tsudoi',
 };
 const now = Date.parse('2026-12-17T10:00:00Z');
 
@@ -98,6 +98,17 @@ describe('ranking', () => {
     expect(isSyndicationLike(loose, new Map())).toBe(true);
     expect(isSyndicationLike(base, new Map([['did:plc:me', 50]]))).toBe(true);
     expect(scoreAll([loose, base], new Map(), { ages: new Map(), knownAuthors: new Set(), lens: { kind: 'global' }, now })).toHaveLength(1);
+  });
+  it('docs not picked up with the current opt-in tag are never ranked (stale cache)', () => {
+    const stale = { ...base, uri: 'at://did:plc:x/site.standard.document/2', did: 'did:plc:x', optIn: 'atproto' };
+    const legacy = { ...base, uri: 'at://did:plc:y/site.standard.document/3', did: 'did:plc:y', optIn: undefined as unknown as string };
+    const out = scoreAll([base, stale, legacy], new Map(), { ages: new Map(), knownAuthors: new Set(), lens: { kind: 'global' }, now });
+    expect(out.map((s) => s.doc.uri)).toEqual([base.uri]);
+  });
+  it('toDoc records the opt-in tag only when the record carries it', () => {
+    const rec = { site: 'https://ex.com', title: 'T', publishedAt: '2026-12-01T00:00:00Z' };
+    expect(toDoc('at://did:plc:a/site.standard.document/k', 'c', { ...rec, tags: ['Tsudoi'] })!.optIn).toBe('tsudoi');
+    expect(toDoc('at://did:plc:a/site.standard.document/k', 'c', { ...rec, tags: ['atproto'] })!.optIn).toBe('');
   });
   it('follow lens boosts recommendations from followed accounts', () => {
     const eng: Engagement = { uri: base.uri, recommends: 1, recommenders: ['did:plc:friend'], subscriptions: 0, mentions: 0, reads: 0, fetchedAt: 0 };

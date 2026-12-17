@@ -65,6 +65,8 @@ export interface Doc {
   /** 最後に PDS / Jetstream から確認した時刻 */
   seenAt: number;
   bskyPostUri?: string;
+  /** 拾ったときのオプトインタグ（キャッシュの検証用。現在の OPT_IN_TAG と違えば捨てる） */
+  optIn: string;
 }
 
 export interface Publication {

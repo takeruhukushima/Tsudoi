@@ -4,6 +4,7 @@
 // 「全世界の集計」ではなく、レンズ（全体／許可リスト／自分の購読・フォロー）ごとの視点別ランキング。
 import { ALLOWLIST, ENGINEERING_TAGS, RANKING, SYNDICATION_DAILY_CAP, SYNDICATION_HOST_DENYLIST } from '../../config/site';
 import type { AccountAge, Doc, Engagement, Lens } from '../types';
+import { isCurrentOptIn } from './normalize';
 
 export function isAllowlisted(doc: Pick<Doc, 'did' | 'pubUri'>, allow = ALLOWLIST): boolean {
   return allow.dids.includes(doc.did) || (!!doc.pubUri && allow.publications.includes(doc.pubUri));
@@ -107,6 +108,7 @@ export function scoreAll(docs: Doc[], engagement: Map<string, Engagement>, ctx: 
   const daily = dailyCounts(docs, now);
   const out: Scored[] = [];
   for (const doc of docs) {
+    if (!isCurrentOptIn(doc)) continue;
     if (isSyndicationLike(doc, daily)) continue;
     if (!lensFilter(doc, ctx.lens)) continue;
     // 未来日付の publishedAt は現在時刻として扱う（先頭固定の抜け道を塞ぐ）

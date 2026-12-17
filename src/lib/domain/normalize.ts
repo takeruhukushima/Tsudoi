@@ -5,6 +5,11 @@ import { parseAtUri } from '../atproto/uri';
 import type { Doc, StandardDocumentRecord } from '../types';
 import { normalizeDeclaration } from './authorship';
 
+/** キャッシュや他経路から来た Doc が、現在のオプトインタグで拾われたものか */
+export function isCurrentOptIn(doc: { optIn?: string }): boolean {
+  return doc.optIn === OPT_IN_TAG;
+}
+
 export function isOptedIn(rec: Pick<StandardDocumentRecord, 'tags'> | undefined | null): boolean {
   return !!rec?.tags?.some((t) => typeof t === 'string' && t.trim().toLowerCase().replace(/^#/, '') === OPT_IN_TAG);
 }
@@ -70,6 +75,7 @@ export function toDoc(uri: string, cid: string | undefined, rec: StandardDocumen
     contentType: (rec.content as { $type?: string } | undefined)?.$type,
     seenAt: now,
     bskyPostUri: rec.bskyPostRef?.uri,
+    optIn: isOptedIn(rec) ? OPT_IN_TAG : '',
   };
 }
 
