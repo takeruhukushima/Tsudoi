@@ -11,7 +11,7 @@ import { resolveHandle } from './atproto/identity';
 import { pool } from './atproto/http';
 import { COLLECTIONS, atUri, parseAtUri } from './atproto/uri';
 import { canonicalUrl, verifyDocument, verifyPublication } from './domain/canonical';
-import { isOptedIn, isValidDocumentRecord, toDoc } from './domain/normalize';
+import { isCurrentOptIn, isOptedIn, isValidDocumentRecord, toDoc } from './domain/normalize';
 import { scoreAll, type Scored } from './domain/ranking';
 import { BrowserSource, type DataSource } from './source';
 import type { AccountAge, Doc, Engagement, Lens, Profile, Publication, Verification } from './types';
@@ -95,13 +95,25 @@ export class TsudoiStore {
       getAll<AccountAge>('ages'),
       getAll<unknown>('meta'),
     ]);
-    for (const [k, v] of docs) this.docs.set(k, v);
+    // 現在のオプトインタグで拾われていない記事（古いキャッシュ・開発時の別タグ）は捨てて、その著者を取り直す
+    const purged: string[] = [];
+    const recheck = new Set<string>();
+    for (const [k, v] of docs) {
+      if (isCurrentOptIn(v)) this.docs.set(k, v);
+      else {
+        purged.push(k);
+        recheck.add(v.did);
+      }
+    }
+    if (purged.length) void delMany('docs', purged);
     for (const [k, v] of pubs) this.pubs.set(k, v);
     for (const [k, v] of profiles) this.profiles.set(k, v);
     for (const [k, v] of engagement) this.engagement.set(k, v);
     for (const [k, v] of ages) this.ages.set(k, v);
     for (const [k, v] of meta) {
-      if (k.startsWith('author:')) this.authorMeta.set(k.slice(7), v as AuthorMeta);
+      if (k.startsWith('author:')) {
+        if (!recheck.has(k.slice(7))) this.authorMeta.set(k.slice(7), v as AuthorMeta);
+      }
       else if (k.startsWith('pubsubs:')) this.pubSubs.set(k.slice(8), (v as { n: number }).n);
       else if (k.startsWith('verify:')) {
         const x = v as { v: Verification; at: number };
